@@ -11,6 +11,7 @@ This repository preserves the supplied APK and records verified static-analysis 
 - `.github/workflows/` — archive integrity checks and tag-triggered APK release automation.
 - `WHATSAPP_MIC_Repair_GitHub.zip` — original uploaded archive, retained unchanged.
 - `WHATSAPP_MIC_REPAIR_FINAL.zip` — complete repository export, excluding Git internals and itself.
+- `WHATSAPP_MIC_REPAIR_FINAL.zip.sha256` — checksum sidecar for the exported ZIP.
 
 ## Tag-triggered APK release workflow
 
