@@ -1,0 +1,186 @@
+name: Android APK release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "[0-9]*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Locate Android Gradle project
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          project_dir=""
+          for candidate in . APP; do
+            if [[ -f "$candidate/gradlew" ]] &&
+              { [[ -f "$candidate/settings.gradle" ]] || [[ -f "$candidate/settings.gradle.kts" ]]; }; then
+              project_dir="$candidate"
+              break
+            fi
+          done
+
+          if [[ -z "$project_dir" ]]; then
+            echo "::error::No Android Gradle project was found. Expected gradlew and settings.gradle(.kts) at the repository root or under APP/."
+            echo "This repository currently contains only the original APK and analysis files; no APK will be repackaged or released as a build."
+            exit 1
+          fi
+
+          if ! find "$project_dir" -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit | grep -q .; then
+            echo "::error::Gradle settings were found under $project_dir, but no Gradle build file exists."
+            exit 1
+          fi
+
+          echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
+          echo "Using Gradle project directory: $project_dir"
+
+      - name: Prepare optional release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" && -z "$ANDROID_KEYSTORE_PASSWORD" &&
+                -z "$ANDROID_KEY_ALIAS" && -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "No private signing secrets configured; the Gradle release variant must provide its own signing configuration."
+            exit 0
+          fi
+
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" ||
+                -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::error::Release signing secrets must be configured together: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          fi
+
+          keystore_path="$RUNNER_TEMP/android-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          echo "ANDROID_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+
+      - name: Build release APKs
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Collect and verify release APKs
+        id: apks
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-apks
+          count=0
+
+          while IFS= read -r -d '' apk; do
+            destination="release-apks/$(basename "$apk")"
+            if [[ -e "$destination" ]]; then
+              echo "::error::APK filename collision while collecting build outputs: $(basename "$apk")"
+              exit 1
+            fi
+            cp "$apk" "$destination"
+            count=$((count + 1))
+            echo "Collected $apk"
+          done < <(
+            find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/*' -iname '*.apk' -print0 |
+              while IFS= read -r -d '' apk; do
+                case "$apk" in
+                  */release/*) printf '%s\0' "$apk" ;;
+                esac
+              done
+          )
+
+          if [[ "$count" -eq 0 ]]; then
+            echo "::error::assembleRelease completed but produced no APK under a build/outputs/apk/*/release/ directory."
+            exit 1
+          fi
+
+          if [[ ! -d "$ANDROID_HOME/build-tools" ]]; then
+            echo "::error::Android SDK build-tools directory is missing: $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
+          if [[ -z "$apksigner" ]]; then
+            echo "::error::Android SDK apksigner was not found; refusing to publish APKs without signature verification."
+            exit 1
+          fi
+
+          for apk in release-apks/*.apk; do
+            echo "Verifying APK signature: $apk"
+            "$apksigner" verify --verbose "$apk"
+          done
+
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          printf 'Verified %s release APK(s).\n' "$count"
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-apks-${{ github.ref_name }}
+          path: release-apks/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified APK artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: android-release-apks-${{ github.ref_name }}
+          path: release-apks
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: WHATSAPP_MIC ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          files: release-apks/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

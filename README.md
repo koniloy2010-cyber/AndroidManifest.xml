@@ -8,8 +8,16 @@ This repository preserves the supplied APK and records verified static-analysis 
 - `ANALYSIS/` — APK, crash, and Android compatibility reports.
 - `TESTING/` — executed checks and outstanding device tests.
 - `APP/`, `PATCHES/`, `BUILD/` — status notes explaining why no source, repair patch, or rebuilt APK is present.
-- `.github/workflows/` — archive integrity and SHA-256 verification only; it does not claim to build or test an Android application.
+- `.github/workflows/` — archive integrity checks and tag-triggered APK release automation.
 - `WHATSAPP_MIC_Repair_GitHub.zip` — original uploaded archive, retained unchanged.
+
+## Tag-triggered APK release workflow
+
+`.github/workflows/android-release.yml` runs for pushed tags matching `v*` or numeric version tags such as `1.2.3`. It looks for a Gradle wrapper and settings file at the repository root or under `APP/`, sets up Java 17 and the Android SDK, runs `assembleRelease`, collects only release-variant APK outputs, verifies their signatures with `apksigner`, uploads them as a workflow artifact, and creates or updates the tag's GitHub Release using the repository's built-in `GITHUB_TOKEN`.
+
+**This repository currently has no Gradle wrapper, Android source project, or build files.** Therefore a tag run will intentionally fail during project discovery and will not publish the untouched reference APK as though it had been built. Add the owner's real project (including its Gradle wrapper and settings file) before expecting APK publication. The workflow does not modify app source, permissions, UI, or audio behavior.
+
+The workflow expects the Android release build to be configured and signed by the project. If release signing uses a private keystore, store the Base64-encoded keystore and passwords as GitHub Actions secrets (for example `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`), then configure the app's Gradle `signingConfig` to consume those secrets and restore the keystore to a temporary runner path. Do not commit the keystore or put secret values in Gradle files, workflow logs, or repository variables. No signing secrets are needed or used by the current repository because there is no app build configuration.
 
 ## Current diagnosis
 
@@ -26,7 +34,7 @@ sha256sum --check ORIGINAL/SHA256SUMS
 unzip -tq ORIGINAL/original-apk-reference.apk
 ```
 
-The GitHub workflow runs those same checks. Runtime verification requires the target Redmi A1+ running Android 12 and must be recorded separately.
+The integrity workflow runs those same checks. The release workflow can build and publish only after the actual source project is added. Runtime verification requires the target Redmi A1+ running Android 12 and must be recorded separately.
 
 ## Rights and signing
 
