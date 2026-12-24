@@ -1,0 +1,19 @@
+name: Reference artifact integrity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify preserved APK checksum
+        run: sha256sum --check ORIGINAL/SHA256SUMS
+      - name: Verify APK ZIP structure
+        run: unzip -tq ORIGINAL/original-apk-reference.apk
