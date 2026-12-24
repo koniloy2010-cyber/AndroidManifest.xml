@@ -6,6 +6,8 @@ Inspected the user-supplied `WHATSAPP_MIC_original.apk` from `WHATSAPP_MIC_Repai
 
 This is static inspection only. No Android device, Logcat trace, Gradle/source project, or runtime instrumentation was available. Decompiled Java is approximate reconstructed output, not original source.
 
+The uploaded repository archive contains 14 entries: the APK, a README, static-analysis report, repair-workflow note, bug-report issue template, and Windows/shell Logcat collection helpers. There is no separate source project or additional nested ZIP archive; the APK itself is ZIP-based and contains 422 entries. Both the uploaded archive and embedded APK passed ZIP integrity tests.
+
 ## Artifact integrity and identity
 
 | Property | Finding |

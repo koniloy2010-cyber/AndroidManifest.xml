@@ -7,9 +7,10 @@ This repository preserves the supplied APK and records verified static-analysis 
 - `ORIGINAL/original-apk-reference.apk` — byte-for-byte reference copy of the APK from the supplied archive.
 - `ANALYSIS/` — APK, crash, and Android compatibility reports.
 - `TESTING/` — executed checks and outstanding device tests.
-- `APP/`, `PATCHES/`, `BUILD/` — status notes explaining why no source, repair patch, or rebuilt APK is present.
+- `APP/`, `PATCHES/`, `BUILD/`, `REPAIRED/` — status and build instructions; no app source, repair patch, or rebuilt APK is present.
 - `.github/workflows/` — archive integrity checks and tag-triggered APK release automation.
 - `WHATSAPP_MIC_Repair_GitHub.zip` — original uploaded archive, retained unchanged.
+- `WHATSAPP_MIC_REPAIR_FINAL.zip` — complete repository export, excluding Git internals and itself.
 
 ## Tag-triggered APK release workflow
 
@@ -27,14 +28,14 @@ No `FATAL EXCEPTION` / `Caused by` trace, device reproduction, Android Studio pr
 
 ## Build and verification
 
-There is no reproducible application build in this workspace because the source project and dependency versions are absent. Do not treat reconstructed JADX output as original source or a complete build project. Integrity checks can be run locally with:
+There is no reproducible application build in this workspace because the source project and dependency versions are absent. Do not treat reconstructed JADX output as original source or a complete build project. Build status and instructions are in `BUILD/BUILD_README.md` and `BUILD/build-instructions.md`. Integrity checks can be run locally with:
 
 ```sh
 sha256sum --check ORIGINAL/SHA256SUMS
 unzip -tq ORIGINAL/original-apk-reference.apk
 ```
 
-The integrity workflow runs those same checks. The release workflow can build and publish only after the actual source project is added. Runtime verification requires the target Redmi A1+ running Android 12 and must be recorded separately.
+The integrity workflow runs those same checks. The release workflow can build and publish only after the actual source project is added. Runtime verification requires the target Redmi A1+ running Android 12 and must be recorded separately; see `TESTING/DEVICE_COMPATIBILITY.md`.
 
 ## Rights and signing
 
